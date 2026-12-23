@@ -25,10 +25,36 @@ async function loadAvailability(){
     if(data?.schemaVersion===1&&data.source==="verified"&&data.albums&&typeof data.albums==="object")availabilitySnapshot=data;
   }catch{}finally{clearTimeout(timer)}
 }
-function confirmedAvailability(album,key,now=Date.now()){
+function verifiedEntry(album,now=Date.now()){
   const entry=validEan(album.ean)?availabilitySnapshot?.albums?.[album.ean]:null;
   const checked=Date.parse(entry?.checkedAt||"");
-  return entry?.stores?.[key]===true&&Number.isFinite(checked)&&checked<=now&&now-checked<availabilityTtl?entry:null;
+  return entry&&stores.every(store=>typeof entry.stores?.[store.key]==="boolean")&&Number.isFinite(checked)&&checked<=now?entry:null;
+}
+function freshEntry(album,now=Date.now()){
+  const entry=verifiedEntry(album,now);
+  return entry&&now-Date.parse(entry.checkedAt)<availabilityTtl?entry:null;
+}
+function confirmedAvailability(album,key,now=Date.now()){
+  const entry=freshEntry(album,now);
+  return entry?.stores?.[key]===true?entry:null;
+}
+function matchesAvailability(album,filter,now=Date.now()){
+  if(!filter)return true;
+  return filter==="any"?stores.some(store=>confirmedAvailability(album,store.key,now)):!!confirmedAvailability(album,filter,now);
+}
+function formatAvailabilityDate(value){
+  return new Intl.DateTimeFormat("it-IT",{dateStyle:"short",timeStyle:"short",timeZone:"Europe/Rome"}).format(new Date(value));
+}
+function availabilityStatus(albums,now=Date.now()){
+  const wanted=albums.filter(a=>a.status==="wanted");
+  const checked=wanted.map(a=>verifiedEntry(a,now)).filter(Boolean);
+  const recent=wanted.filter(a=>freshEntry(a,now)).length;
+  const last=checked.length?Math.max(...checked.map(a=>Date.parse(a.checkedAt))):null;
+  const paused=Date.parse(availabilitySnapshot?.cooldownUntil||"")>now;
+  let message=last===null?"Nessuna verifica registrata.":"Ultima verifica registrata: "+formatAvailabilityDate(last)+".";
+  if(!availabilitySnapshot)message="Dati di disponibilità temporaneamente non accessibili.";
+  else if(wanted.length)message+=" "+recent+"/"+wanted.length+" titoli con verifica nelle ultime 24 ore.";
+  return message+" Aggiornamento automatico programmato ogni ora."+ (paused?" Verifiche temporaneamente sospese.":"")+" La disponibilità in negozio può cambiare.";
 }
 function storeBadges(album){
   const badges=el("div","store-badges");
@@ -36,7 +62,7 @@ function storeBadges(album){
     const entry=confirmedAvailability(album,store.key);
     if(!entry)continue;
     const badge=el("span","store-badge","Disponibile presso "+store.label);
-    badge.title="Verificato il "+new Date(entry.checkedAt).toLocaleDateString("it-IT")+(entry.note?" · "+entry.note:"")+". Disponibilità non garantita.";
+    badge.title="Verificato il "+formatAvailabilityDate(entry.checkedAt)+(entry.note?" · "+entry.note:"")+". Disponibilità non garantita.";
     badges.append(badge);
   }
   return badges.childElementCount?badges:null;
@@ -63,9 +89,9 @@ function card(a){
   article.append(info);return article
 }
 async function publicInit(){try{const availabilityLoad=loadAvailability();const res=await fetch("./catalogo.json",{cache:"no-store"});if(!res.ok)throw Error();catalog=await res.json();await availabilityLoad;$("owned-count").textContent=String(catalog.albums.filter(a=>a.status==="owned").length);$("wanted-count").textContent=String(catalog.albums.filter(a=>a.status==="wanted").length);$("artist-count").textContent=String(new Set(catalog.albums.map(a=>a.artist)).size);$("taste").textContent=catalog.taste;tags($("artists"),catalog.artists);tags($("genres"),catalog.genres);let current="owned";
-const refresh=()=>{const q=norm($("search").value),artist=$("artist-filter").value,priority=$("priority-filter").value;let albums=catalog.albums.filter(a=>a.status===current&&(!artist||artist===a.artist)&&(current!=="wanted"||!priority||a.priority===priority)&&norm(a.title+" "+a.artist).includes(q));if(current==="wanted")albums.sort((a,b)=>["high","normal","discover"].indexOf(a.priority)-["high","normal","discover"].indexOf(b.priority));$("album-grid").replaceChildren(...(albums.length?albums.map(card):[el("p","empty","Nessun disco trovato.")]));};
-const setTab=tab=>{current=tab;document.querySelectorAll("[data-tab]").forEach(b=>{b.classList.toggle("selected",b.dataset.tab===tab);b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false")});show($("catalog-section"),tab!=="tastes");show($("taste-section"),tab==="tastes");if(tab==="tastes")return;$("section-title").textContent=tab==="owned"?"La mia collezione":"La mia wishlist";$("section-subtitle").textContent=tab==="owned"?"I dischi che ho già a casa.":"Idee regalo, dal mio prossimo acquisto alle nuove scoperte.";show($("priority-filter"),tab==="wanted");$("priority-filter").value="";$("search").value="";const names=[...new Set(catalog.albums.filter(a=>a.status===tab).map(a=>a.artist))].sort((a,b)=>a.localeCompare(b,"it"));$("artist-filter").replaceChildren(new Option("Tutti gli artisti",""),...names.map(a=>new Option(a,a)));refresh()};
-document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{setTab(b.dataset.tab);history.replaceState(null,"","#"+b.dataset.tab)}));$("search").addEventListener("input",refresh);$("artist-filter").addEventListener("change",refresh);$("priority-filter").addEventListener("change",refresh);setTab(["owned","wanted","tastes"].includes(location.hash.slice(1))?location.hash.slice(1):"owned")
+const refresh=()=>{const q=norm($("search").value),artist=$("artist-filter").value,priority=$("priority-filter").value,availability=$("availability-filter").value,now=Date.now();let albums=catalog.albums.filter(a=>a.status===current&&(!artist||artist===a.artist)&&(current!=="wanted"||((!priority||a.priority===priority)&&matchesAvailability(a,availability,now)))&&norm(a.title+" "+a.artist).includes(q));if(current==="wanted")albums.sort((a,b)=>["high","normal","discover"].indexOf(a.priority)-["high","normal","discover"].indexOf(b.priority));$("album-grid").replaceChildren(...(albums.length?albums.map(card):[el("p","empty",current==="wanted"&&availability?"Nessun disco con disponibilità confermata per i filtri selezionati.":"Nessun disco trovato.")]));};
+const setTab=tab=>{current=tab;document.querySelectorAll("[data-tab]").forEach(b=>{b.classList.toggle("selected",b.dataset.tab===tab);b.setAttribute("aria-current",b.dataset.tab===tab?"page":"false")});show($("catalog-section"),tab!=="tastes");show($("taste-section"),tab==="tastes");show($("availability-status"),tab==="wanted");if(tab==="tastes")return;$("section-title").textContent=tab==="owned"?"La mia collezione":"La mia wishlist";$("section-subtitle").textContent=tab==="owned"?"I dischi che ho già a casa.":"Idee regalo, dal mio prossimo acquisto alle nuove scoperte.";show($("priority-filter"),tab==="wanted");show($("availability-filter"),tab==="wanted");$("availability-filter").value="";if(tab==="wanted")$("availability-status").textContent=availabilityStatus(catalog.albums);$("priority-filter").value="";$("search").value="";const names=[...new Set(catalog.albums.filter(a=>a.status===tab).map(a=>a.artist))].sort((a,b)=>a.localeCompare(b,"it"));$("artist-filter").replaceChildren(new Option("Tutti gli artisti",""),...names.map(a=>new Option(a,a)));refresh()};
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{setTab(b.dataset.tab);history.replaceState(null,"","#"+b.dataset.tab)}));$("search").addEventListener("input",refresh);$("artist-filter").addEventListener("change",refresh);$("priority-filter").addEventListener("change",refresh);$("availability-filter").addEventListener("change",refresh);setTab(["owned","wanted","tastes"].includes(location.hash.slice(1))?location.hash.slice(1):"owned")
 }catch{$("album-grid").replaceChildren();$("public-error").textContent="Non è stato possibile caricare il catalogo. Riprova tra poco.";show($("public-error"));}}
 let githubToken="",repoName="",branch="",sha="",dirty=false,editingId=null;
 function detectedRepo(){const m=location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i);if(!m)return "";const first=location.pathname.split("/").filter(Boolean)[0];return m[1]+"/"+(first&&first!=="admin.html"&&first!=="index.html"?first:m[1]+".github.io")}
