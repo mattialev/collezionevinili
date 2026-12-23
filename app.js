@@ -9,14 +9,14 @@ const searchLink=a=>"https://www.lafeltrinelli.it/search/?query="+encodeURICompo
 const amazonLink=a=>"https://www.amazon.it/s?k="+encodeURIComponent(a.artist+" "+a.title+" vinile");
 function buyLink(label,url,cls=""){const a=el("a","buy-link "+cls,label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
 const retailerLogos={
-  feltrinelli:{src:"https://www.google.com/s2/favicons?domain=www.lafeltrinelli.it&sz=64",fallback:"F"},
-  amazon:{src:"https://www.google.com/s2/favicons?domain=www.amazon.it&sz=64",fallback:"a"}
+  feltrinelli:{src:"https://veneziacomics.com/wp-content/uploads/2024/03/feltrinelli-logo-1.png",fallback:"Feltrinelli"},
+  amazon:{src:"https://upload.wikimedia.org/wikipedia/commons/0/06/Amazon_2024.svg",fallback:"Amazon"}
 };
 function retailerLink(label,url,key){
   const a=buyLink("",url,key+" retailer-link");
   a.title=label;a.setAttribute("aria-label",label);
   const mark=el("span","retailer-mark"),img=el("img");
-  img.alt="";img.width=28;img.height=28;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+  img.alt="";img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
   img.addEventListener("error",()=>{img.remove();mark.textContent=retailerLogos[key].fallback});
   img.src=retailerLogos[key].src;mark.append(img);a.append(mark);return a;
 }
@@ -92,11 +92,11 @@ function card(a){
     meta.append(el("span","priority "+a.priority,labels[a.priority]||labels.normal));
     info.append(meta);
     if(a.note)info.append(el("p","note",a.note));
+    const badges=storeBadges(a);if(badges)info.append(badges);
+    if(safeUrl(a.link))info.append(buyLink("Link preferito",safeUrl(a.link),"preferred"));
     const links=el("div","buy-links");
     links.append(retailerLink("Cerca su Feltrinelli",searchLink(a),"feltrinelli"),retailerLink("Cerca su Amazon",amazonLink(a),"amazon"));
-    if(safeUrl(a.link))links.append(buyLink("Link preferito",safeUrl(a.link),"preferred"));
-    info.append(links);
-    const badges=storeBadges(a);if(badges)info.append(badges)
+    info.append(links)
   }else if(a.note)info.append(el("p","note",a.note));
   article.append(info);return article
 }
