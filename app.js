@@ -10,9 +10,11 @@ const amazonLink=a=>"https://www.amazon.it/s?k="+encodeURIComponent(a.artist+" "
 function buyLink(label,url,cls=""){const a=el("a","buy-link "+cls,label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
 let catalog=null;
 function cover(a){const wrap=el("div","cover"),fallback=el("div","cover-fallback");fallback.append(el("span","",a.artist.slice(0,2).toUpperCase()));wrap.append(fallback);const url=safeUrl(a.cover);if(url){const img=el("img");img.alt="Copertina di "+a.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";img.src=url;img.addEventListener("error",()=>img.remove());wrap.append(img)}return wrap}
+function appleSource(s){try{const u=new URL(s);return u.protocol==="https:"&&["music.apple.com","itunes.apple.com"].includes(u.hostname)?u.href:""}catch{return ""}}
+function albumArtwork(a){const art=cover(a),source=appleSource(a.coverSource);if(!source)return art;const wrap=el("div","artwork-source-wrap");const link=el("a","artwork-source","Apple Music");link.href=source;link.target="_blank";link.rel="noopener noreferrer";link.setAttribute("aria-label","Visualizza "+a.title+" su Apple Music");wrap.append(art,link);return wrap}
 function tags(node,s){node.replaceChildren(...s.split(",").map(x=>x.trim()).filter(Boolean).map(x=>el("span","tag",x)))}
 function card(a){
-  const article=el("article","album");article.append(cover(a));
+  const article=el("article","album");article.append(albumArtwork(a));
   const info=el("div","album-info");
   info.append(el("h3","",a.title),el("p","artist",a.artist+(a.year?" · "+a.year:"")));
   if(a.status==="wanted"){
@@ -40,13 +42,87 @@ function encode(s){const bytes=new TextEncoder().encode(s);let value="";for(let 
 function setStatus(msg,style=""){const n=$("status");n.textContent=msg;n.className="notice "+style;show(n,!!msg)}
 function changed(){dirty=true;setStatus("Modifiche non ancora salvate. Premi «Salva su GitHub» per pubblicarle.")}
 function captureTastes(){const next={taste:$("edit-taste").value,artists:$("edit-artists").value,genres:$("edit-genres").value};if(Object.keys(next).some(k=>catalog[k]!==next[k])){Object.assign(catalog,next);changed()}}
-function editAlbum(a){editingId=a?.id||null;$("dialog-title").textContent=a?"Modifica disco":"Aggiungi disco";for(const [field,defaultValue] of Object.entries({artist:"",title:"",year:"",status:"wanted",priority:"normal",cover:"",link:"",note:""}))$("edit-"+field).value=a?.[field]??defaultValue;$("album-dialog").showModal()}
+function editAlbum(a){editingId=a?.id||null;selectedCoverSource=appleSource(a?.coverSource);$("dialog-title").textContent=a?"Modifica disco":"Aggiungi disco";for(const [field,defaultValue] of Object.entries({artist:"",title:"",year:"",status:"wanted",priority:"normal",cover:"",link:"",note:""}))$("edit-"+field).value=a?.[field]??defaultValue;resetLookup();$("album-dialog").showModal();if(!a)$("album-lookup").focus()}
+let lookupTimer=null,lookupController=null,lookupGeneration=0,lookupLastStart=0,selectedCoverSource="";
+const lookupCache=new Map();
+function resetLookup(){
+  clearTimeout(lookupTimer);lookupController?.abort();lookupController=null;lookupGeneration++;
+  $("album-lookup").value="";$("album-lookup-status").textContent="Digita almeno 3 caratteri per cercare un album.";
+  $("album-lookup-results").replaceChildren();show($("album-lookup-results"),false)
+}
+function parseAlbumResults(payload){
+  const found=[];const seen=new Set();
+  for(const item of Array.isArray(payload?.results)?payload.results:[]){
+    if(item.wrapperType!=="collection"||item.collectionType!=="Album"||typeof item.collectionName!=="string"||typeof item.artistName!=="string"||!item.artistName.trim()||!item.collectionName.trim())continue;
+    if(/(?:\s[-–]\s*single|\(single\))$/i.test(item.collectionName)||item.trackCount===1)continue;
+    const id=String(item.collectionId??item.artistName+" "+item.collectionName);if(seen.has(id))continue;seen.add(id);
+    const artwork=safeUrl(item.artworkUrl100||item.artworkUrl60);const coverUrl=artwork?artwork.replace(/\d+x\d+bb(?=\.)/,"600x600bb"):"";
+    const date=String(item.releaseDate||"").match(/^\d{4}/)?.[0]||"";
+    found.push({title:item.collectionName.trim(),artist:item.artistName.trim(),year:date,cover:coverUrl,coverSource:appleSource(item.collectionViewUrl)});
+    if(found.length===10)break
+  }
+  return found
+}
+function showLookupResults(results){
+  const box=$("album-lookup-results");box.replaceChildren();show(box,!!results.length);
+  $("album-lookup-status").textContent=results.length?results.length+" risultati · Seleziona un album.":"Nessun album trovato. Prova a scrivere anche l’artista, oppure compila i dati manualmente.";
+  for(const result of results){
+    const row=el("div","lookup-row"),button=el("button","lookup-choice");button.type="button";
+    const image=el("div","lookup-artwork");image.textContent=result.artist.slice(0,2).toUpperCase();
+    if(result.cover){const img=el("img");img.src=result.cover;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";img.addEventListener("error",()=>img.remove());image.append(img)}
+    const info=el("div","lookup-info");info.append(el("strong","",result.title),el("span","",result.artist+(result.year?" · "+result.year:"")));
+    const duplicate=catalog?.albums.some(a=>a.id!==editingId&&norm(a.title)===norm(result.title)&&norm(a.artist)===norm(result.artist));if(duplicate)info.append(el("span","lookup-existing","Già nel catalogo"));
+    button.append(image,info,el("span","lookup-plus","+"));button.addEventListener("click",()=>pickLookupResult(result));
+    row.append(button);
+    if(result.coverSource){const source=el("a","lookup-source","Apple Music");source.href=result.coverSource;source.target="_blank";source.rel="noopener noreferrer";source.setAttribute("aria-label","Apri "+result.title+" su Apple Music");row.append(source)}
+    box.append(row)
+  }
+}
+function pickLookupResult(result){
+  for(const field of ["artist","title","year","cover"])$("edit-"+field).value=result[field]||"";
+  selectedCoverSource=result.coverSource;
+  $("album-lookup").value=result.artist+" – "+result.title;
+  $("album-lookup-results").replaceChildren();show($("album-lookup-results"),false);
+  $("album-lookup-status").textContent="Album selezionato. Controlla i dati e scegli lo stato (wishlist o collezione).";
+  $("edit-status").focus()
+}
+function scheduleLookup(immediate=false){
+  clearTimeout(lookupTimer);lookupController?.abort();lookupController=null;
+  const query=$("album-lookup").value.trim(),key=norm(query);const generation=++lookupGeneration;
+  $("album-lookup-results").replaceChildren();show($("album-lookup-results"),false);
+  if(query.length<3){$("album-lookup-status").textContent="Digita almeno 3 caratteri per cercare un album.";return}
+  if(lookupCache.has(key)){showLookupResults(lookupCache.get(key));return}
+  $("album-lookup-status").textContent="Ricerca nel catalogo iTunes…";
+  const delay=Math.max(immediate?0:600,3000-(Date.now()-lookupLastStart));
+  lookupTimer=setTimeout(async()=>{
+    if(generation!==lookupGeneration)return;
+    const controller=new AbortController();lookupController=controller;lookupLastStart=Date.now();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    try{
+      const url=new URL("https://itunes.apple.com/search");
+      url.searchParams.set("term",query);url.searchParams.set("entity","album");url.searchParams.set("media","music");url.searchParams.set("country","IT");url.searchParams.set("limit","30");
+      const res=await fetch(url,{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"});
+      if(!res.ok)throw Error("Ricerca non disponibile");
+      const results=parseAlbumResults(await res.json());
+      if(generation!==lookupGeneration)return;
+      if(lookupCache.size>=30)lookupCache.delete(lookupCache.keys().next().value);
+      lookupCache.set(key,results);showLookupResults(results)
+    }catch(error){if(generation===lookupGeneration){$("album-lookup-status").textContent="Ricerca momentaneamente non disponibile. Riprova o inserisci i dati manualmente.";}}
+    finally{clearTimeout(timeout);if(lookupController===controller)lookupController=null}
+  },delay)
+}
+function initLookup(){
+  $("album-lookup").addEventListener("input",()=>scheduleLookup());
+  $("album-lookup").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();scheduleLookup(true)}});
+  $("edit-cover").addEventListener("input",()=>{selectedCoverSource=""});
+  $("album-dialog").addEventListener("close",resetLookup)
+}
 function refreshManager(){let query=norm($("admin-search").value),filter=$("admin-filter").value;const list=catalog.albums.filter(a=>(!filter||a.status===filter)&&norm(a.artist+" "+a.title).includes(query));const rows=list.map(a=>{const row=el("div","manage-row");row.append(cover(a));const info=el("div","album-info");info.append(el("h3","",a.title),el("p","artist",a.artist+" · "+(a.status==="owned"?"In collezione":labels[a.priority]||"Wishlist")));const actions=el("div","actions");const move=el("button","secondary",a.status==="wanted"?"Ho acquistato":"Sposta in wishlist");move.addEventListener("click",()=>{a.status=a.status==="wanted"?"owned":"wanted";changed();refreshManager()});const edit=el("button","secondary","Modifica");edit.addEventListener("click",()=>editAlbum(a));const remove=el("button","danger","Rimuovi");remove.addEventListener("click",()=>{if(confirm("Rimuovere “"+a.title+"” dal catalogo?")){catalog.albums=catalog.albums.filter(x=>x.id!==a.id);changed();refreshManager()}});actions.append(move,edit,remove);row.append(info,actions);return row});$("manage-list").replaceChildren(...(rows.length?rows:[el("p","empty","Nessun disco trovato.")]))}
-function adminInit(){repoName=detectedRepo();show($("repo-fields"),!repoName);$("repo").value=repoName;const loginForm=$("login-form");loginForm.addEventListener("submit",async e=>{e.preventDefault();show($("login-error"),false);githubToken=$("token").value.trim();repoName=$("repo").value.trim();if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoName)){show($("login-error"));$("login-error").textContent="Inserisci proprietario/repository.";return}loginForm.classList.add("loading");try{const meta=await gh("/repos/"+repoName);if(meta.permissions&&meta.permissions.push===false)throw Error("Il token non dispone dei permessi di scrittura per questo repository.");branch=meta.default_branch;const file=await gh("/repos/"+repoName+"/contents/catalogo.json?ref="+encodeURIComponent(branch));catalog=JSON.parse(decode(file.content));sha=file.sha;dirty=false;$("token").value="";$("repo-label").textContent=repoName+" · "+branch;$("edit-taste").value=catalog.taste;$("edit-artists").value=catalog.artists;$("edit-genres").value=catalog.genres;show($("login"),false);show($("manager"));refreshManager();}catch(err){githubToken="";$("login-error").textContent=err.message+" Controlla il token e il repository.";show($("login-error"));}finally{loginForm.classList.remove("loading")}})
+function adminInit(){initLookup();repoName=detectedRepo();show($("repo-fields"),!repoName);$("repo").value=repoName;const loginForm=$("login-form");loginForm.addEventListener("submit",async e=>{e.preventDefault();show($("login-error"),false);githubToken=$("token").value.trim();repoName=$("repo").value.trim();if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoName)){show($("login-error"));$("login-error").textContent="Inserisci proprietario/repository.";return}loginForm.classList.add("loading");try{const meta=await gh("/repos/"+repoName);if(meta.permissions&&meta.permissions.push===false)throw Error("Il token non dispone dei permessi di scrittura per questo repository.");branch=meta.default_branch;const file=await gh("/repos/"+repoName+"/contents/catalogo.json?ref="+encodeURIComponent(branch));catalog=JSON.parse(decode(file.content));sha=file.sha;dirty=false;$("token").value="";$("repo-label").textContent=repoName+" · "+branch;$("edit-taste").value=catalog.taste;$("edit-artists").value=catalog.artists;$("edit-genres").value=catalog.genres;show($("login"),false);show($("manager"));refreshManager();}catch(err){githubToken="";$("login-error").textContent=err.message+" Controlla il token e il repository.";show($("login-error"));}finally{loginForm.classList.remove("loading")}})
 $("logout").addEventListener("click",()=>{captureTastes();if(dirty&&!confirm("Uscire senza salvare le modifiche?"))return;githubToken="";catalog=null;dirty=false;location.reload()});
 $("add-album").addEventListener("click",()=>editAlbum(null));$("admin-search").addEventListener("input",refreshManager);$("admin-filter").addEventListener("change",refreshManager);
 $("close-dialog").addEventListener("click",()=>$("album-dialog").close());$("cancel-dialog").addEventListener("click",()=>$("album-dialog").close());
-$("album-form").addEventListener("submit",e=>{e.preventDefault();const a={id:editingId||crypto.randomUUID()};for(const field of ["artist","title","year","status","priority","cover","link","note"])a[field]=$("edit-"+field).value.trim();if(!a.artist||!a.title)return;if((a.cover&&!safeUrl(a.cover))||(a.link&&!safeUrl(a.link))){alert("Usa indirizzi HTTPS per copertina e link.");return}if(editingId)catalog.albums=catalog.albums.map(x=>x.id===editingId?a:x);else catalog.albums.unshift(a);$("album-dialog").close();changed();refreshManager()});
+$("album-form").addEventListener("submit",e=>{e.preventDefault();const a={...(catalog.albums.find(x=>x.id===editingId)||{}),id:editingId||crypto.randomUUID()};for(const field of ["artist","title","year","status","priority","cover","link","note"])a[field]=$("edit-"+field).value.trim();if(!a.artist||!a.title)return;if(selectedCoverSource&&a.cover)a.coverSource=selectedCoverSource;else delete a.coverSource;if((a.cover&&!safeUrl(a.cover))||(a.link&&!safeUrl(a.link))){alert("Usa indirizzi HTTPS per copertina e link.");return}if(editingId)catalog.albums=catalog.albums.map(x=>x.id===editingId?a:x);else catalog.albums.unshift(a);$("album-dialog").close();changed();refreshManager()});
 document.querySelectorAll("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>{captureTastes();document.querySelectorAll("[data-admin-tab]").forEach(x=>x.classList.toggle("selected",x===b));show($("edit-albums"),b.dataset.adminTab==="albums");show($("edit-tastes"),b.dataset.adminTab==="tastes")}));
 $("taste-form").addEventListener("submit",e=>{e.preventDefault();captureTastes()});for(const id of ["edit-taste","edit-artists","edit-genres"])$(id).addEventListener("input",captureTastes);
 $("export").addEventListener("click",()=>{captureTastes();const blob=new Blob([JSON.stringify(catalog,null,2)+"\n"],{type:"application/json"});const url=URL.createObjectURL(blob);const a=el("a");a.href=url;a.download="catalogo.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});

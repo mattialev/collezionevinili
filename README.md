@@ -11,3 +11,6 @@ Il pannello usa un token **fine-grained Personal Access Token** GitHub come pass
 
 ## Dati
 Il file `catalogo.json` è il catalogo. La wishlist non mostra prezzi: i pulsanti cercano direttamente il titolo su Feltrinelli e Amazon Italia. Le copertine sono riferimenti remoti; se non caricano, appare un disco stilizzato. In presenza di aggiornamenti simultanei, GitHub rifiuta i commit con SHA non più attuale.
+
+## Ricerca album
+Nel pannello di gestione, Aggiungi disco apre una ricerca progressiva nel catalogo pubblico iTunes (nessuna chiave richiesta). Selezionando un risultato vengono compilati artista, nome, anno dell’edizione e URL copertina; ogni dato rimane modificabile. L'accesso a GitHub non viene trasmesso al catalogo musicale. Gli album importati includono il riferimento ad Apple Music quando disponibile. Si può comunque inserire tutto a mano.
