@@ -112,7 +112,7 @@ def check():
         diagnostic("browser", chromiumVersion=browser.version, runnerOS=os.environ.get("RUNNER_OS"), githubRunId=os.environ.get("GITHUB_RUN_ID"))
         try:
             for index,code in enumerate(codes):
-                if index: time.sleep(10)
+                if index: time.sleep(1)
                 t=stamp()
                 state["attempts"].append(t)
                 state["lastAttempt"][code]=t
