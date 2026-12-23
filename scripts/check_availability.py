@@ -1,5 +1,5 @@
 """Personal, authorized metered availability check."""
-import json, re, sys, time
+import json, os, re, sys, time
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -10,6 +10,41 @@ STORES = {"cittafiera": "795", "udineCentro": "424"}
 ENDPOINT = "https://www.lafeltrinelli.it/prenota-e-ritira/GetShops"
 STATE = Path("availability.json")
 CATALOG = Path("catalogo.json")
+
+# Explicit allowlists: never log cookies, auth, tokens or complete response bodies.
+REQUEST_LOG_HEADERS = {"accept","accept-language","accept-encoding","user-agent",
+                       "sec-fetch-dest","sec-fetch-mode","sec-fetch-site","sec-fetch-user",
+                       "sec-ch-ua","sec-ch-ua-mobile","sec-ch-ua-platform"}
+RESPONSE_LOG_HEADERS = {"date","server","content-type","content-length","retry-after",
+                        "x-request-id","x-correlation-id","request-context","cf-ray",
+                        "x-akamai-request-id","akamai-request-id","x-cache","via",
+                        "x-reference-id","x-amz-cf-id","x-azure-ref","x-served-by"}
+
+def selected_headers(headers, allowed):
+    return {name.lower():str(value)[:300] for name,value in headers.items()
+            if name.lower() in allowed}
+
+def diagnostic(event, **details):
+    # JSON escapes line breaks in untrusted response headers.
+    print(json.dumps({"timestampUtc":stamp(),"event":event,**details},
+                     ensure_ascii=False,sort_keys=True),flush=True)
+
+def log_response(response, elapsed_ms):
+    diagnostic("response", method=response.request.method, url=response.url,
+               status=response.status, reason=response.status_text, elapsedMs=elapsed_ms)
+    try:
+        diagnostic("request_headers", headers=selected_headers(response.request.all_headers(),REQUEST_LOG_HEADERS))
+        diagnostic("response_headers", headers=selected_headers(response.all_headers(),RESPONSE_LOG_HEADERS))
+        if response.status >= 400 and "text/html" in response.headers.get("content-type","").lower():
+            try:
+                # A CDN error page may include an incident/reference ID. Don't log the page itself.
+                match=re.search(r"Reference\s*#\s*([A-Za-z0-9._-]{1,100})",response.text(),re.IGNORECASE)
+                if match: diagnostic("error_reference", reference=match.group(1))
+            except Exception:
+                diagnostic("error_reference_unavailable")
+    except Exception as exc:
+        diagnostic("header_diagnostics_unavailable", errorType=type(exc).__name__)
+
 
 def now(): return datetime.now(timezone.utc)
 def stamp(t=None): return (t or now()).isoformat()
@@ -69,11 +104,12 @@ def check():
     catalog=json.loads(CATALOG.read_text(encoding="utf-8"))
     codes=choose(catalog,state,now())
     if not codes:
-        print("No request: cooldown, hourly limit or no valid EAN.")
+        diagnostic("no_request", cooldownUntil=state.get("cooldownUntil"), attemptsLastHour=len(state["attempts"]), maxPerHour=MAX_PER_HOUR)
         save(state)
         return
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
+        diagnostic("browser", chromiumVersion=browser.version, runnerOS=os.environ.get("RUNNER_OS"), githubRunId=os.environ.get("GITHUB_RUN_ID"))
         try:
             for index,code in enumerate(codes):
                 if index: time.sleep(10)
@@ -93,18 +129,22 @@ def check():
                             route.continue_()
                         else: route.abort()
                     page.route("**/*",single_navigation)
+                    diagnostic("request", method="GET", url=url, ean=code, attempt=len(state["attempts"]), maxPerHour=MAX_PER_HOUR)
+                    started=time.monotonic()
                     response=page.goto(url,wait_until="domcontentloaded",timeout=20000)
                     if response is None: raise ValueError("No HTTP response")
-                    print(f"{code}: HTTP {response.status}")
+                    log_response(response,round((time.monotonic()-started)*1000))
+                    print(f"{code}: HTTP {response.status}",flush=True)
                     if response.status!=200:
                         state["cooldownUntil"]=cooldown(response) if response.status in (403,429,503) else stamp(now()+timedelta(hours=1))
+                        diagnostic("stop", reason="HTTP error", status=response.status, cooldownUntil=state["cooldownUntil"])
                         state["albums"].pop(code,None)
                         raise SystemExit(1)
                     shops=parse_result(response.json())
                     state["albums"][code]={"checkedAt":stamp(),"stores":shops}
                     print(f"{code}: {shops}")
                 except Exception as exc:
-                    print(f"{code}: navigation/validation failed ({type(exc).__name__}); stopping")
+                    diagnostic("stop", reason="navigation/validation failed", errorType=type(exc).__name__, ean=code, url=url)
                     state["albums"].pop(code,None)
                     state["cooldownUntil"]=stamp(now()+timedelta(hours=1))
                     raise SystemExit(1)
@@ -131,6 +171,8 @@ def self_test():
     state["attempts"]=[]
     state["cooldownUntil"]=stamp(t+timedelta(hours=24))
     assert not choose(sample,state,t)
+    assert selected_headers({"Cookie":"secret","Authorization":"secret","User-Agent":"test"},REQUEST_LOG_HEADERS)=={"user-agent":"test"}
+    assert selected_headers({"Set-Cookie":"secret","X-Request-Id":"abc"},RESPONSE_LOG_HEADERS)=={"x-request-id":"abc"}
     print("Fixture tests passed (no network requests).")
 
 if __name__=="__main__":
