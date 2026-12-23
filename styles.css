@@ -96,3 +96,14 @@ dialog::backdrop{background:#070b14b8;-webkit-backdrop-filter:blur(8px);backdrop
 .artwork-source{display:block;color:var(--muted);font-size:11px;text-align:right;margin-top:5px;line-height:1.2}
 .artwork-source:hover{text-decoration:underline}
 @media(max-width:540px){.album-search{padding:12px}.lookup-artwork{width:42px;height:42px}.lookup-choice{gap:8px;padding:4px}.lookup-info strong{font-size:13px}.lookup-source{font-size:10px;max-width:48px}.lookup-results{max-height:238px}.album-search-heading>span{font-size:11px}}
+
+/* Confirmed, time-limited local store availability */
+.store-badges{display:grid;gap:6px;margin-top:3px;min-width:0}
+.store-badge{align-self:start;display:flex;align-items:center;gap:6px;border:1px solid #8ce2b645;border-radius:12px;background:#60d7a219;color:#a8eac5;padding:7px 8px;font-size:12px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
+.store-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:#75deb0;flex:none}
+.availability-fields{margin:18px 0 0;padding:13px;border:1px solid var(--glass-edge);border-radius:13px;min-width:0}
+.availability-fields legend{font-size:14px;font-weight:650;padding:0 6px}
+.availability-fields p{font-size:12px;line-height:1.4;color:var(--muted);margin:0 0 10px}
+.availability-fields .availability-option{display:flex;flex-direction:row;align-items:center;gap:9px;margin:6px 0;font-size:14px}
+.availability-option input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:#70d7a6}
+@media(max-width:540px){.store-badge{font-size:11px;padding:6px}.store-badges{gap:4px}}

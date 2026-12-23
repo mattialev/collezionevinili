@@ -9,6 +9,26 @@ const searchLink=a=>"https://www.lafeltrinelli.it/search/?query="+encodeURICompo
 const amazonLink=a=>"https://www.amazon.it/s?k="+encodeURIComponent(a.artist+" "+a.title+" vinile");
 function buyLink(label,url,cls=""){const a=el("a","buy-link "+cls,label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
 let catalog=null;
+const stores=[
+  {key:"cittafiera",label:"Feltrinelli CittàFiera"},
+  {key:"udineCentro",label:"Feltrinelli Udine Centro"}
+];
+const availabilityTtl=24*60*60*1000;
+function confirmedAvailability(album,key,now=Date.now()){
+  const entry=album.availability?.[key],checked=Date.parse(entry?.checkedAt||"");
+  return entry?.available===true&&["manual","verified"].includes(entry?.source)&&Number.isFinite(checked)&&checked<=now&&now-checked<availabilityTtl?entry:null;
+}
+function storeBadges(album){
+  const badges=el("div","store-badges");
+  for(const store of stores){
+    const entry=confirmedAvailability(album,store.key);
+    if(!entry)continue;
+    const badge=el("span","store-badge","Disponibile presso "+store.label);
+    badge.title="Verificato il "+new Date(entry.checkedAt).toLocaleDateString("it-IT")+(entry.note?" · "+entry.note:"")+". Disponibilità non garantita.";
+    badges.append(badge);
+  }
+  return badges.childElementCount?badges:null;
+}
 function cover(a){const wrap=el("div","cover"),fallback=el("div","cover-fallback");fallback.append(el("span","",a.artist.slice(0,2).toUpperCase()));wrap.append(fallback);const url=safeUrl(a.cover);if(url){const img=el("img");img.alt="Copertina di "+a.title;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";img.src=url;img.addEventListener("error",()=>img.remove());wrap.append(img)}return wrap}
 function appleSource(s){try{const u=new URL(s);return u.protocol==="https:"&&["music.apple.com","itunes.apple.com"].includes(u.hostname)?u.href:""}catch{return ""}}
 function albumArtwork(a){const art=cover(a),source=appleSource(a.coverSource);if(!source)return art;const wrap=el("div","artwork-source-wrap");const link=el("a","artwork-source","Apple Music");link.href=source;link.target="_blank";link.rel="noopener noreferrer";link.setAttribute("aria-label","Visualizza "+a.title+" su Apple Music");wrap.append(art,link);return wrap}
@@ -25,7 +45,8 @@ function card(a){
     const links=el("div","buy-links");
     links.append(buyLink("Cerca su Feltrinelli",searchLink(a),"feltrinelli"),buyLink("Cerca su Amazon",amazonLink(a),"amazon"));
     if(safeUrl(a.link))links.append(buyLink("Link preferito",safeUrl(a.link),"preferred"));
-    info.append(links)
+    info.append(links);
+    const badges=storeBadges(a);if(badges)info.append(badges)
   }else if(a.note)info.append(el("p","note",a.note));
   article.append(info);return article
 }
@@ -42,7 +63,7 @@ function encode(s){const bytes=new TextEncoder().encode(s);let value="";for(let 
 function setStatus(msg,style=""){const n=$("status");n.textContent=msg;n.className="notice "+style;show(n,!!msg)}
 function changed(){dirty=true;setStatus("Modifiche non ancora salvate. Premi «Salva su GitHub» per pubblicarle.")}
 function captureTastes(){const next={taste:$("edit-taste").value,artists:$("edit-artists").value,genres:$("edit-genres").value};if(Object.keys(next).some(k=>catalog[k]!==next[k])){Object.assign(catalog,next);changed()}}
-function editAlbum(a){editingId=a?.id||null;selectedCoverSource=appleSource(a?.coverSource);$("dialog-title").textContent=a?"Modifica disco":"Aggiungi disco";for(const [field,defaultValue] of Object.entries({artist:"",title:"",year:"",status:"wanted",priority:"normal",cover:"",link:"",note:""}))$("edit-"+field).value=a?.[field]??defaultValue;resetLookup();$("album-dialog").showModal();if(!a)$("album-lookup").focus()}
+function editAlbum(a){editingId=a?.id||null;selectedCoverSource=appleSource(a?.coverSource);$("dialog-title").textContent=a?"Modifica disco":"Aggiungi disco";for(const [field,defaultValue] of Object.entries({artist:"",title:"",year:"",status:"wanted",priority:"normal",cover:"",link:"",note:""}))$("edit-"+field).value=a?.[field]??defaultValue;for(const store of stores){const checkbox=$("available-"+store.key);if(checkbox)checkbox.checked=!!confirmedAvailability(a||{},store.key)}resetLookup();$("album-dialog").showModal();if(!a)$("album-lookup").focus()}
 let lookupTimer=null,lookupController=null,lookupGeneration=0,lookupLastStart=0,selectedCoverSource="";
 const lookupCache=new Map();
 function resetLookup(){
@@ -117,12 +138,12 @@ function initLookup(){
   $("edit-cover").addEventListener("input",()=>{selectedCoverSource=""});
   $("album-dialog").addEventListener("close",resetLookup)
 }
-function refreshManager(){let query=norm($("admin-search").value),filter=$("admin-filter").value;const list=catalog.albums.filter(a=>(!filter||a.status===filter)&&norm(a.artist+" "+a.title).includes(query));const rows=list.map(a=>{const row=el("div","manage-row");row.append(cover(a));const info=el("div","album-info");info.append(el("h3","",a.title),el("p","artist",a.artist+" · "+(a.status==="owned"?"In collezione":labels[a.priority]||"Wishlist")));const actions=el("div","actions");const move=el("button","secondary",a.status==="wanted"?"Ho acquistato":"Sposta in wishlist");move.addEventListener("click",()=>{a.status=a.status==="wanted"?"owned":"wanted";changed();refreshManager()});const edit=el("button","secondary","Modifica");edit.addEventListener("click",()=>editAlbum(a));const remove=el("button","danger","Rimuovi");remove.addEventListener("click",()=>{if(confirm("Rimuovere “"+a.title+"” dal catalogo?")){catalog.albums=catalog.albums.filter(x=>x.id!==a.id);changed();refreshManager()}});actions.append(move,edit,remove);row.append(info,actions);return row});$("manage-list").replaceChildren(...(rows.length?rows:[el("p","empty","Nessun disco trovato.")]))}
+function refreshManager(){let query=norm($("admin-search").value),filter=$("admin-filter").value;const list=catalog.albums.filter(a=>(!filter||a.status===filter)&&norm(a.artist+" "+a.title).includes(query));const rows=list.map(a=>{const row=el("div","manage-row");row.append(cover(a));const info=el("div","album-info");info.append(el("h3","",a.title),el("p","artist",a.artist+" · "+(a.status==="owned"?"In collezione":labels[a.priority]||"Wishlist")));const actions=el("div","actions");const move=el("button","secondary",a.status==="wanted"?"Ho acquistato":"Sposta in wishlist");move.addEventListener("click",()=>{a.status=a.status==="wanted"?"owned":"wanted";delete a.availability;changed();refreshManager()});const edit=el("button","secondary","Modifica");edit.addEventListener("click",()=>editAlbum(a));const remove=el("button","danger","Rimuovi");remove.addEventListener("click",()=>{if(confirm("Rimuovere “"+a.title+"” dal catalogo?")){catalog.albums=catalog.albums.filter(x=>x.id!==a.id);changed();refreshManager()}});actions.append(move,edit,remove);row.append(info,actions);return row});$("manage-list").replaceChildren(...(rows.length?rows:[el("p","empty","Nessun disco trovato.")]))}
 function adminInit(){initLookup();repoName=detectedRepo();show($("repo-fields"),!repoName);$("repo").value=repoName;const loginForm=$("login-form");loginForm.addEventListener("submit",async e=>{e.preventDefault();show($("login-error"),false);githubToken=$("token").value.trim();repoName=$("repo").value.trim();if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repoName)){show($("login-error"));$("login-error").textContent="Inserisci proprietario/repository.";return}loginForm.classList.add("loading");try{const meta=await gh("/repos/"+repoName);if(meta.permissions&&meta.permissions.push===false)throw Error("Il token non dispone dei permessi di scrittura per questo repository.");branch=meta.default_branch;const file=await gh("/repos/"+repoName+"/contents/catalogo.json?ref="+encodeURIComponent(branch));catalog=JSON.parse(decode(file.content));sha=file.sha;dirty=false;$("token").value="";$("repo-label").textContent=repoName+" · "+branch;$("edit-taste").value=catalog.taste;$("edit-artists").value=catalog.artists;$("edit-genres").value=catalog.genres;show($("login"),false);show($("manager"));refreshManager();}catch(err){githubToken="";$("login-error").textContent=err.message+" Controlla il token e il repository.";show($("login-error"));}finally{loginForm.classList.remove("loading")}})
 $("logout").addEventListener("click",()=>{captureTastes();if(dirty&&!confirm("Uscire senza salvare le modifiche?"))return;githubToken="";catalog=null;dirty=false;location.reload()});
 $("add-album").addEventListener("click",()=>editAlbum(null));$("admin-search").addEventListener("input",refreshManager);$("admin-filter").addEventListener("change",refreshManager);
 $("close-dialog").addEventListener("click",()=>$("album-dialog").close());$("cancel-dialog").addEventListener("click",()=>$("album-dialog").close());
-$("album-form").addEventListener("submit",e=>{e.preventDefault();const a={...(catalog.albums.find(x=>x.id===editingId)||{}),id:editingId||crypto.randomUUID()};for(const field of ["artist","title","year","status","priority","cover","link","note"])a[field]=$("edit-"+field).value.trim();if(!a.artist||!a.title)return;if(selectedCoverSource&&a.cover)a.coverSource=selectedCoverSource;else delete a.coverSource;if((a.cover&&!safeUrl(a.cover))||(a.link&&!safeUrl(a.link))){alert("Usa indirizzi HTTPS per copertina e link.");return}if(editingId)catalog.albums=catalog.albums.map(x=>x.id===editingId?a:x);else catalog.albums.unshift(a);$("album-dialog").close();changed();refreshManager()});
+$("album-form").addEventListener("submit",e=>{e.preventDefault();const a={...(catalog.albums.find(x=>x.id===editingId)||{}),id:editingId||crypto.randomUUID()};for(const field of ["artist","title","year","status","priority","cover","link","note"])a[field]=$("edit-"+field).value.trim();if(!a.artist||!a.title)return;const availability={};for(const store of stores){const checkbox=$("available-"+store.key);if(checkbox?.checked)availability[store.key]={available:true,checkedAt:new Date().toISOString(),source:"manual"}}if(stores.every(store=>$("available-"+store.key))){if(a.status==="wanted"&&Object.keys(availability).length)a.availability=availability;else delete a.availability}if(selectedCoverSource&&a.cover)a.coverSource=selectedCoverSource;else delete a.coverSource;if((a.cover&&!safeUrl(a.cover))||(a.link&&!safeUrl(a.link))){alert("Usa indirizzi HTTPS per copertina e link.");return}if(editingId)catalog.albums=catalog.albums.map(x=>x.id===editingId?a:x);else catalog.albums.unshift(a);$("album-dialog").close();changed();refreshManager()});
 document.querySelectorAll("[data-admin-tab]").forEach(b=>b.addEventListener("click",()=>{captureTastes();document.querySelectorAll("[data-admin-tab]").forEach(x=>x.classList.toggle("selected",x===b));show($("edit-albums"),b.dataset.adminTab==="albums");show($("edit-tastes"),b.dataset.adminTab==="tastes")}));
 $("taste-form").addEventListener("submit",e=>{e.preventDefault();captureTastes()});for(const id of ["edit-taste","edit-artists","edit-genres"])$(id).addEventListener("input",captureTastes);
 $("export").addEventListener("click",()=>{captureTastes();const blob=new Blob([JSON.stringify(catalog,null,2)+"\n"],{type:"application/json"});const url=URL.createObjectURL(blob);const a=el("a");a.href=url;a.download="catalogo.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
