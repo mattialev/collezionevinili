@@ -53,7 +53,8 @@
       "priority": "high",
       "note": "",
       "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e9/78/cb/e978cb04-1320-409d-ebec-a2c247df0353/825646097340.jpg/600x600bb.jpg",
-      "link": ""
+      "link": "",
+      "ean": "0825646912223"
     },
     {
       "id": "6",
@@ -219,14 +220,7 @@
       "note": "",
       "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/26/d6/e3/26d6e339-a7a9-d61e-1b5f-0852a5515a55/886445517880.jpg/600x600bb.jpg",
       "link": "",
-      "availability": {
-        "cittafiera": {
-          "available": true,
-          "checkedAt": "2026-12-23T00:00:00+01:00",
-          "source": "manual",
-          "note": "Edizione Gold Coloured Vinyl · disponibilità limitata (EAN 0889854156916)"
-        }
-      }
+      "ean": "0889854156916"
     },
     {
       "id": "21",

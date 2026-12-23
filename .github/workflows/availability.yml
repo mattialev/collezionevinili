@@ -1,0 +1,39 @@
+name: Aggiorna disponibilità Feltrinelli
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: feltrinelli-availability
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test del contratto e del limite orario
+        run: python scripts/check_availability.py --self-test
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Controllo disponibilità (max 2 richieste ogni ora)
+        run: python scripts/check_availability.py
+      - name: Pubblica solo lo snapshot su GitHub
+        if: always()
+        run: |
+          git add availability.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update verified store availability"
+          git pull --rebase origin main
+          git push origin HEAD:main
