@@ -1,11 +1,10 @@
-"""Personal, authorized metered availability check."""
+"""Personal, authorized wishlist availability check."""
 import json, os, re, sys, time
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
-MAX_PER_HOUR = 2
 STORES = {"cittafiera": "795", "udineCentro": "424"}
 ENDPOINT = "https://www.lafeltrinelli.it/prenota-e-ritira/GetShops"
 STATE = Path("availability.json")
@@ -87,7 +86,7 @@ def choose(catalog,state,t):
     state["attempts"]=[x for x in state["attempts"] if parse_time(x)>t-timedelta(hours=1)]
     if parse_time(state.get("cooldownUntil"))>t: return []
     codes.sort(key=lambda code:(parse_time(state["lastAttempt"].get(code)),code))
-    return codes[:max(0,MAX_PER_HOUR-len(state["attempts"]))]
+    return codes
 
 def cooldown(response):
     until=now()+timedelta(hours=24)
@@ -104,9 +103,10 @@ def check():
     catalog=json.loads(CATALOG.read_text(encoding="utf-8"))
     codes=choose(catalog,state,now())
     if not codes:
-        diagnostic("no_request", cooldownUntil=state.get("cooldownUntil"), attemptsLastHour=len(state["attempts"]), maxPerHour=MAX_PER_HOUR)
+        diagnostic("no_request", cooldownUntil=state.get("cooldownUntil"), attemptsLastHour=len(state["attempts"]))
         save(state)
         return
+    diagnostic("batch", items=len(codes))
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True)
         diagnostic("browser", chromiumVersion=browser.version, runnerOS=os.environ.get("RUNNER_OS"), githubRunId=os.environ.get("GITHUB_RUN_ID"))
@@ -129,7 +129,7 @@ def check():
                             route.continue_()
                         else: route.abort()
                     page.route("**/*",single_navigation)
-                    diagnostic("request", method="GET", url=url, ean=code, attempt=len(state["attempts"]), maxPerHour=MAX_PER_HOUR)
+                    diagnostic("request", method="GET", url=url, ean=code, item=index+1, total=len(codes), attemptsLastHour=len(state["attempts"]))
                     started=time.monotonic()
                     response=page.goto(url,wait_until="domcontentloaded",timeout=20000)
                     if response is None: raise ValueError("No HTTP response")
@@ -165,15 +165,19 @@ def self_test():
     state=empty_state()
     assert len(choose(sample,state,t))==2
     state["attempts"]=[stamp(t)]
-    assert len(choose(sample,state,t))==1
+    assert len(choose(sample,state,t))==2
     state["attempts"]=[stamp(t),stamp(t)]
-    assert not choose(sample,state,t)
+    assert len(choose(sample,state,t))==2
     state["attempts"]=[]
     state["cooldownUntil"]=stamp(t+timedelta(hours=24))
     assert not choose(sample,state,t)
     assert selected_headers({"Cookie":"secret","Authorization":"secret","User-Agent":"test"},REQUEST_LOG_HEADERS)=={"user-agent":"test"}
     assert selected_headers({"Set-Cookie":"secret","X-Request-Id":"abc"},RESPONSE_LOG_HEADERS)=={"x-request-id":"abc"}
-    print("Fixture tests passed (no network requests).")
+    catalog=json.loads(CATALOG.read_text(encoding="utf-8"))
+    wanted=[a for a in catalog["albums"] if a.get("status")=="wanted"]
+    expected={a["ean"] for a in wanted if valid_ean(a.get("ean"))}
+    assert set(choose(catalog,empty_state(),t))==expected
+    print(f"Fixture tests passed; {len(expected)} eligible wishlist EANs (no network requests).")
 
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else check()
