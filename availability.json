@@ -1,8 +1,12 @@
 {
-  "schemaVersion": 1,
-  "source": "verified",
   "albums": {},
-  "attempts": [],
-  "lastAttempt": {},
-  "cooldownUntil": null
+  "attempts": [
+    "2026-12-23T15:11:09.025135+00:00"
+  ],
+  "cooldownUntil": "2026-12-24T15:11:09.267760+00:00",
+  "lastAttempt": {
+    "0825646912223": "2026-12-23T15:11:09.025135+00:00"
+  },
+  "schemaVersion": 1,
+  "source": "verified"
 }
