@@ -8,6 +8,18 @@ const safeUrl=s=>{try{const u=new URL(s);return u.protocol==="https:"?u.href:""}
 const searchLink=a=>"https://www.lafeltrinelli.it/search/?query="+encodeURIComponent(a.artist+" "+a.title+" vinile");
 const amazonLink=a=>"https://www.amazon.it/s?k="+encodeURIComponent(a.artist+" "+a.title+" vinile");
 function buyLink(label,url,cls=""){const a=el("a","buy-link "+cls,label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";return a}
+const retailerLogos={
+  feltrinelli:{src:"https://www.google.com/s2/favicons?domain=www.lafeltrinelli.it&sz=64",fallback:"F"},
+  amazon:{src:"https://www.google.com/s2/favicons?domain=www.amazon.it&sz=64",fallback:"a"}
+};
+function retailerLink(label,url,key){
+  const a=buyLink("",url,key+" retailer-link");
+  a.title=label;a.setAttribute("aria-label",label);
+  const mark=el("span","retailer-mark"),img=el("img");
+  img.alt="";img.width=28;img.height=28;img.loading="lazy";img.decoding="async";img.referrerPolicy="no-referrer";
+  img.addEventListener("error",()=>{img.remove();mark.textContent=retailerLogos[key].fallback});
+  img.src=retailerLogos[key].src;mark.append(img);a.append(mark);return a;
+}
 let catalog=null;
 const stores=[
   {key:"cittafiera",label:"Feltrinelli CittàFiera"},
@@ -81,7 +93,7 @@ function card(a){
     info.append(meta);
     if(a.note)info.append(el("p","note",a.note));
     const links=el("div","buy-links");
-    links.append(buyLink("Cerca su Feltrinelli",searchLink(a),"feltrinelli"),buyLink("Cerca su Amazon",amazonLink(a),"amazon"));
+    links.append(retailerLink("Cerca su Feltrinelli",searchLink(a),"feltrinelli"),retailerLink("Cerca su Amazon",amazonLink(a),"amazon"));
     if(safeUrl(a.link))links.append(buyLink("Link preferito",safeUrl(a.link),"preferred"));
     info.append(links);
     const badges=storeBadges(a);if(badges)info.append(badges)
