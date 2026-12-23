@@ -66,3 +66,7 @@ dialog::backdrop{background:#070b14b8;-webkit-backdrop-filter:blur(8px);backdrop
 @media(max-width:850px){.hero h1{font-size:clamp(48px,8vw,72px)}.stats>div:first-child{padding-left:16px}.tabs button{padding:11px 18px}}
 @media(max-width:540px){.header{height:64px}.brand{font-size:18px}.admin-link{padding:8px 10px;font-size:12px}.hero{padding:32px 0 23px}.hero h1{font-size:clamp(45px,11vw,61px)}.stats{border-radius:17px;padding:14px 0;margin-bottom:24px}.stats>div:first-child{padding-left:12px}.stats strong{font-size:28px}.tabs{gap:2px;border-radius:16px;max-width:100%;width:100%;padding:4px;margin-bottom:25px}.tabs button{font-size:13px;flex:1;padding:10px 5px;border-radius:12px}.grid{gap:12px}.album{padding:8px;border-radius:16px}.cover{border-radius:9px}.album-info{padding:9px 1px 2px}.album h3{font-size:15px}.artist{font-size:13px}.buy-link{font-size:12px;padding:9px 3px;border-radius:10px}.buy-links{gap:6px;padding-top:7px}.notice{font-size:14px}#taste-section{padding:20px}.taste-text{font-size:19px}.admin-main .admin-heading h1{font-size:42px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Keep the decorative sleeve's lettering contained at every width. */
+.hero-sleeve{padding:clamp(18px,3vw,34px)}
+.hero-sleeve strong{font-size:clamp(18px,12.5cqw,31px);letter-spacing:-.06em;line-height:.98}
