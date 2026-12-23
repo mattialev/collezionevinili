@@ -112,3 +112,17 @@ dialog::backdrop{background:#070b14b8;-webkit-backdrop-filter:blur(8px);backdrop
 .availability-status{margin:0 0 20px;padding:11px 14px;border:1px solid var(--glass-edge);border-radius:13px;background:#ffffff06;color:var(--muted);font-size:13px;line-height:1.55}
 #availability-filter{max-width:260px}
 @media(max-width:540px){#availability-filter{width:100%;max-width:none;flex-basis:100%}.availability-status{font-size:12px;padding:10px 12px}}
+
+/* Compact retailer actions and unobtrusive freshness note */
+body[data-page="public"] .buy-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:12px;align-items:center}
+body[data-page="public"] .retailer-link{height:46px;padding:5px;border-radius:12px;align-self:stretch;background:linear-gradient(145deg,#ffffff15,#ffffff08);transition:background .18s,border-color .18s,transform .18s}
+body[data-page="public"] .retailer-link:hover{transform:translateY(-1px);background:#ffffff20;border-color:#dbe5ff65!important}
+.retailer-mark{display:grid;place-items:center;width:30px;height:30px;flex:none;background:#fff;border-radius:7px;overflow:hidden;font-weight:800;font-size:23px;line-height:1;color:#121722;box-shadow:0 2px 6px #0002}
+.retailer-mark img{width:26px;height:26px;object-fit:contain;display:block}
+.feltrinelli .retailer-mark{color:#d92436}
+.amazon .retailer-mark{color:#171717}
+body[data-page="public"] .buy-links .preferred{grid-column:1/-1}
+body[data-page="public"] .store-badges{margin-top:5px;gap:5px}
+body[data-page="public"] .store-badge{border-radius:9px;padding:7px 8px;background:#60d7a212}
+.availability-status{margin:28px 0 0;padding:12px 15px;border-color:#ffffff12;background:#ffffff04}
+@media (max-width:540px){body[data-page="public"] .buy-links{gap:6px;padding-top:9px}body[data-page="public"] .retailer-link{height:44px;border-radius:11px}.retailer-mark{width:28px;height:28px}.retailer-mark img{width:24px;height:24px}body[data-page="public"] .store-badge{padding:6px}.availability-status{margin-top:22px;padding:10px 12px}}
