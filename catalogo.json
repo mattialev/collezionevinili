@@ -1,19 +1,6 @@
 {
   "albums": [
     {
-      "id": "69ed8fd1-eb10-447f-b88f-3a82e7898f7f",
-      "artist": "Muse",
-      "title": "Simulation Theory",
-      "year": "2018",
-      "status": "wanted",
-      "priority": "normal",
-      "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music128/v4/09/5c/51/095c5105-2da6-3931-11a4-6f2bbe6501f6/190295559236.jpg/600x600bb.jpg",
-      "link": "",
-      "note": "",
-      "ean": "0190295578831",
-      "coverSource": "https://music.apple.com/it/album/simulation-theory-deluxe/1434329335?uo=4"
-    },
-    {
       "id": "1",
       "artist": "Muse",
       "title": "The Wow Signal",
@@ -125,7 +112,7 @@
       "status": "wanted",
       "priority": "normal",
       "note": "",
-      "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/e9/c5/a8/e9c5a8a0-d698-137b-2e85-cf3a8d9548f8/190295303372.jpg/600x600bb.jpg",
+      "cover": "https://assets.vogue.com/photos/5e332cc5d392da0008ace994/master/w_1600%2Cc_limit/82935618_1015351858835796_6355507249911876416_n.jpg",
       "link": "",
       "ean": "0190295288501"
     },
