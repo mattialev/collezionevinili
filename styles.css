@@ -107,3 +107,8 @@ dialog::backdrop{background:#070b14b8;-webkit-backdrop-filter:blur(8px);backdrop
 .availability-fields .availability-option{display:flex;flex-direction:row;align-items:center;gap:9px;margin:6px 0;font-size:14px}
 .availability-option input[type=checkbox]{width:16px;height:16px;flex:none;margin:0;accent-color:#70d7a6}
 @media(max-width:540px){.store-badge{font-size:11px;padding:6px}.store-badges{gap:4px}}
+
+/* Wishlist availability toolbar and last verified timestamp */
+.availability-status{margin:0 0 20px;padding:11px 14px;border:1px solid var(--glass-edge);border-radius:13px;background:#ffffff06;color:var(--muted);font-size:13px;line-height:1.55}
+#availability-filter{max-width:260px}
+@media(max-width:540px){#availability-filter{width:100%;max-width:none;flex-basis:100%}.availability-status{font-size:12px;padding:10px 12px}}
