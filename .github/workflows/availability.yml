@@ -1,7 +1,7 @@
 name: Aggiorna disponibilità Feltrinelli
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '20 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
