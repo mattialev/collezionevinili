@@ -228,7 +228,9 @@ function scheduleLookup(immediate=false){
     const controller=new AbortController();lookupController=controller;lookupLastStart=Date.now();
     try{
       const url=new URL("https://itunes.apple.com/search");
-      url.searchParams.set("term",query);url.searchParams.set("entity","album");url.searchParams.set("media","music");url.searchParams.set("country","IT");url.searchParams.set("limit","30");
+      // Omitting media=music prevents Apple from redirecting iOS Safari requests to musics://.
+      // entity=album still returns album collections; verified with an iPhone user-agent.
+      url.searchParams.set("term",query);url.searchParams.set("entity","album");url.searchParams.set("country","IT");url.searchParams.set("limit","30");
       const results=parseAlbumResults(await requestLookupPayload(url,controller.signal,generation));
       if(generation!==lookupGeneration)return;
       if(results.length){
