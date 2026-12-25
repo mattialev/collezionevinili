@@ -157,6 +157,64 @@ function pickLookupResult(result){
   $("album-lookup-status").textContent="Album selezionato. Controlla i dati e scegli lo stato (wishlist o collezione).";
   $("edit-status").focus()
 }
+function validLookupPayload(payload){
+  if(!Array.isArray(payload?.results))throw Error("Risposta iTunes non valida");
+  return payload
+}
+async function fetchLookupPayload(url,signal){
+  const controller=new AbortController();
+  const cancel=()=>controller.abort();
+  if(signal.aborted)throw new DOMException("Ricerca annullata","AbortError");
+  signal.addEventListener("abort",cancel,{once:true});
+  const timeout=setTimeout(cancel,15000);
+  try{
+    const res=await fetch(url,{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"});
+    if(!res.ok){
+      const error=Error("iTunes HTTP "+res.status);error.httpStatus=res.status;throw error
+    }
+    return validLookupPayload(await res.json())
+  }finally{clearTimeout(timeout);signal.removeEventListener("abort",cancel)}
+}
+function jsonpLookupPayload(url,signal){
+  // Apple supports JSONP for cross-origin searches. Keep its remote script in
+  // an opaque-origin sandbox so it cannot read the admin page or GitHub token.
+  return new Promise((resolve,reject)=>{
+    if(signal.aborted){reject(new DOMException("Ricerca annullata","AbortError"));return}
+    const frame=el("iframe");frame.hidden=true;frame.setAttribute("sandbox","allow-scripts");frame.referrerPolicy="no-referrer";
+    const scriptUrl=new URL(url);scriptUrl.searchParams.set("callback","itunesAlbumCallback");
+    let done=false;
+    const finish=(error,payload)=>{
+      if(done)return;done=true;
+      clearTimeout(timeout);window.removeEventListener("message",receive);signal.removeEventListener("abort",cancel);frame.remove();
+      if(error)reject(error);else resolve(payload)
+    };
+    const cancel=()=>finish(new DOMException("Ricerca annullata","AbortError"));
+    const receive=event=>{
+      if(event.source!==frame.contentWindow||event.origin!=="null"||event.data?.type!=="itunes-lookup")return;
+      if(event.data.error){finish(Error("Ricerca iTunes alternativa non disponibile"));return}
+      try{finish(null,validLookupPayload(event.data.payload))}catch(error){finish(error)}
+    };
+    const timeout=setTimeout(()=>finish(Error("Timeout ricerca iTunes alternativa")),15000);
+    window.addEventListener("message",receive);signal.addEventListener("abort",cancel,{once:true});
+    const parentOrigin=JSON.stringify(location.origin);
+    const remoteUrl=JSON.stringify(scriptUrl.href).replace(/</g,"\\u003c");
+    frame.srcdoc='<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\' https://itunes.apple.com"><script>'+
+      'const send=(data)=>parent.postMessage({type:"itunes-lookup",...data},'+parentOrigin+');'+
+      'let delivered=false;window.itunesAlbumCallback=payload=>{delivered=true;send({payload})};'+
+      'const s=document.createElement("script");s.src='+remoteUrl+';s.referrerPolicy="no-referrer";s.onerror=()=>send({error:true});s.onload=()=>{if(!delivered)send({error:true})};document.head.append(s);<\/script>';
+    document.body.append(frame)
+  })
+}
+async function requestLookupPayload(url,signal,generation){
+  try{return await fetchLookupPayload(url,signal)}
+  catch(error){
+    if(signal.aborted||error.httpStatus)throw error;
+    if(generation!==lookupGeneration)throw new DOMException("Ricerca annullata","AbortError");
+    $("album-lookup-status").textContent="Nuovo tentativo di ricerca nel catalogo iTunes…";
+    lookupLastStart=Date.now();
+    return jsonpLookupPayload(url,signal)
+  }
+}
 function scheduleLookup(immediate=false){
   clearTimeout(lookupTimer);lookupController?.abort();lookupController=null;
   const query=$("album-lookup").value.trim(),key=norm(query);const generation=++lookupGeneration;
@@ -168,18 +226,21 @@ function scheduleLookup(immediate=false){
   lookupTimer=setTimeout(async()=>{
     if(generation!==lookupGeneration)return;
     const controller=new AbortController();lookupController=controller;lookupLastStart=Date.now();
-    const timeout=setTimeout(()=>controller.abort(),12000);
     try{
       const url=new URL("https://itunes.apple.com/search");
       url.searchParams.set("term",query);url.searchParams.set("entity","album");url.searchParams.set("media","music");url.searchParams.set("country","IT");url.searchParams.set("limit","30");
-      const res=await fetch(url,{signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer"});
-      if(!res.ok)throw Error("Ricerca non disponibile");
-      const results=parseAlbumResults(await res.json());
+      const results=parseAlbumResults(await requestLookupPayload(url,controller.signal,generation));
       if(generation!==lookupGeneration)return;
-      if(lookupCache.size>=30)lookupCache.delete(lookupCache.keys().next().value);
-      lookupCache.set(key,results);showLookupResults(results)
-    }catch(error){if(generation===lookupGeneration){$("album-lookup-status").textContent="Ricerca momentaneamente non disponibile. Riprova o inserisci i dati manualmente.";}}
-    finally{clearTimeout(timeout);if(lookupController===controller)lookupController=null}
+      if(results.length){
+        if(lookupCache.size>=30)lookupCache.delete(lookupCache.keys().next().value);
+        lookupCache.set(key,results)
+      }
+      showLookupResults(results)
+    }catch(error){if(generation===lookupGeneration){
+      console.warn("Ricerca iTunes:",error);
+      $("album-lookup-status").textContent=error.httpStatus===429?"Troppe richieste a iTunes. Attendi circa un minuto e premi Invio per riprovare.":"Ricerca iTunes momentaneamente non disponibile. Premi Invio per riprovare oppure inserisci i dati manualmente.";
+    }}
+    finally{if(lookupController===controller)lookupController=null}
   },delay)
 }
 function initLookup(){
