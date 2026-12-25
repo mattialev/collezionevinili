@@ -1,6 +1,18 @@
 {
   "albums": [
     {
+      "id": "10168573-bf70-429e-a2a4-65a6deada2bb",
+      "artist": "Muse",
+      "title": "Muscle Museum - EP",
+      "year": "1999",
+      "status": "owned",
+      "priority": "normal",
+      "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music18/v4/50/8a/74/508a74f5-920a-0ba2-e4d4-6fdf04a209a5/825646908394.jpg/600x600bb.jpg",
+      "link": "",
+      "note": "",
+      "coverSource": "https://music.apple.com/it/album/muscle-museum-ep/1115764867?uo=4"
+    },
+    {
       "id": "1",
       "artist": "Muse",
       "title": "The Wow Signal",
