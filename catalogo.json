@@ -1,6 +1,18 @@
 {
   "albums": [
     {
+      "id": "d4e919d7-c751-4b24-924a-f75b09ae1291",
+      "artist": "Taylor Swift",
+      "title": "folklore",
+      "year": "2020",
+      "status": "wanted",
+      "priority": "normal",
+      "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/7c/04/ba/7c04ba17-2ff8-21b3-0ac0-7d141f86e924/20UMGIM64216.rgb.jpg/600x600bb.jpg",
+      "link": "",
+      "note": "",
+      "coverSource": "https://music.apple.com/it/album/folklore/1524793738?uo=4"
+    },
+    {
       "id": "173afbd8-b49a-41e2-85b9-4fb91375337d",
       "artist": "Queen",
       "title": "Greatest Hits",
