@@ -1,6 +1,18 @@
 {
   "albums": [
     {
+      "id": "173afbd8-b49a-41e2-85b9-4fb91375337d",
+      "artist": "Queen",
+      "title": "Greatest Hits",
+      "year": "1981",
+      "status": "owned",
+      "priority": "normal",
+      "cover": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b0/ca/05/b0ca05aa-29c9-4e01-5a16-f6fa06bce05c/602527594347.jpg/600x600bb.jpg",
+      "link": "",
+      "note": "",
+      "coverSource": "https://music.apple.com/it/album/greatest-hits/6781080300?uo=4"
+    },
+    {
       "id": "10168573-bf70-429e-a2a4-65a6deada2bb",
       "artist": "Muse",
       "title": "Muscle Museum - EP",
